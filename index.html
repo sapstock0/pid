@@ -107,6 +107,15 @@
     for (var i = 0; i < n; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
+  function addLock(){
+    try{
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = 'Lock'; b.title = 'Lock again';
+      b.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:2147483647;width:auto;height:34px;padding:0 14px;font:600 12px system-ui,-apple-system,sans-serif;border-radius:999px;background:rgba(22,27,34,.9);border:1px solid #2b3440;color:#c9d1d9;cursor:pointer';
+      b.onclick = function(){ location.reload(); };
+      (document.body || document.documentElement).appendChild(b);
+    }catch(e){}
+  }
   function toB64(bytes){
     var s = '', chunk = 0x8000;
     for (var i = 0; i < bytes.length; i += chunk)
@@ -138,11 +147,12 @@
         throw new Error('wrong');
       }
 
-      var blob = new Blob([plain], {type:'text/html'});
-      iframe.src = URL.createObjectURL(blob);
-      document.body.classList.add('open');
+      var html = new TextDecoder('utf-8').decode(plain);
+      document.open();
+      document.write(html);
+      document.close();
       opened = true;
-      say('');
+      addLock();
     } catch (e) {
       if (e && e.message === 'wrong') say('Wrong password. Try again.', true);
       else if (e && e.message === 'missing') say('The encrypted file could not be loaded. Check the connection and try again.', true);
