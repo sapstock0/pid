@@ -109,6 +109,7 @@
   }
   function addLock(){
     try{
+      if ([].slice.call(document.querySelectorAll('button')).some(function(b){ return /^lock$/i.test((b.textContent||'').trim()); })) return;
       var b = document.createElement('button');
       b.type = 'button'; b.textContent = 'Lock'; b.title = 'Lock again';
       b.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:2147483647;width:auto;height:34px;padding:0 14px;font:600 12px system-ui,-apple-system,sans-serif;border-radius:999px;background:rgba(22,27,34,.9);border:1px solid #2b3440;color:#c9d1d9;cursor:pointer';
