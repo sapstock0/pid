@@ -89,23 +89,53 @@
 <script>
 (function(){
   var ITER = 600000;
+  var DB = 'pid-cache', STORE = 'kv', CKEY = 'payload';
   var form = document.getElementById('form');
   var pw = document.getElementById('pw');
   var go = document.getElementById('go');
   var msg = document.getElementById('msg');
   var bar = document.getElementById('bar');
-  var iframe = document.getElementById('app');
   var lockbtn = document.getElementById('lockbtn');
-  var busy = false, opened = false;
+  var busy = false;
 
   function say(text, isErr){
     msg.textContent = text || '';
     msg.className = 'msg' + (isErr ? ' err' : '');
   }
-  function decode(b64){
-    var bin = atob(b64), n = bin.length, out = new Uint8Array(n);
-    for (var i = 0; i < n; i++) out[i] = bin.charCodeAt(i);
-    return out;
+  function hex(buf){
+    var b = new Uint8Array(buf), s = '';
+    for (var i = 0; i < b.length; i++) s += (b[i] < 16 ? '0' : '') + b[i].toString(16);
+    return s;
+  }
+  function sha256(bytesOrString){
+    var data = typeof bytesOrString === 'string' ? new TextEncoder().encode(bytesOrString) : bytesOrString;
+    return crypto.subtle.digest('SHA-256', data).then(hex);
+  }
+  function db(){
+    return new Promise(function(res, rej){
+      var r = indexedDB.open(DB, 1);
+      r.onupgradeneeded = function(){ r.result.createObjectStore(STORE); };
+      r.onsuccess = function(){ res(r.result); };
+      r.onerror = function(){ rej(r.error); };
+    });
+  }
+  function cacheGet(){
+    return db().then(function(d){
+      return new Promise(function(res){
+        var q = d.transaction(STORE, 'readonly').objectStore(STORE).get(CKEY);
+        q.onsuccess = function(){ res(q.result || null); };
+        q.onerror = function(){ res(null); };
+      });
+    }).catch(function(){ return null; });
+  }
+  function cachePut(v){
+    return db().then(function(d){
+      return new Promise(function(res){
+        var tx = d.transaction(STORE, 'readwrite');
+        tx.objectStore(STORE).put(v, CKEY);
+        tx.oncomplete = res; tx.onerror = res;
+      });
+    }).catch(function(){});
   }
   function addLock(){
     try{
@@ -117,20 +147,55 @@
       (document.body || document.documentElement).appendChild(b);
     }catch(e){}
   }
-  function toB64(bytes){
-    var s = '', chunk = 0x8000;
-    for (var i = 0; i < bytes.length; i += chunk)
-      s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-    return btoa(s);
+  function show(html){
+    document.open();
+    document.write(html);
+    document.close();
+    addLock();
   }
 
   async function open(pass){
     busy = true; go.disabled = true; bar.classList.add('on');
     try {
+      var cached = await cacheGet();
+
+      say('Checking for updates\u2026');
+      var buf = null, etag = null, unchanged = false;
+      try {
+        var vres = await fetch('v.txt', {cache: 'no-store'});
+        var vtxt = vres.ok ? (await vres.text()).trim() : '';
+        if (vtxt && cached && cached.html && cached.hash === vtxt) {
+          say('Opening\u2026');
+          var vv = await sha256(cached.vsalt + pass);
+          if (vv === cached.vhash){ show(cached.html); return; }
+          throw new Error('wrong');
+        }
+      } catch (e) {
+        if (e && e.message === 'wrong') throw e;
+      }
+      try {
+        var headers = {};
+        if (cached && cached.etag) headers['If-None-Match'] = cached.etag;
+        var res = await fetch('payload.bin', {cache: 'no-store', headers: headers});
+        if (res.status === 304 && cached && cached.html){ unchanged = true; etag = cached.etag; }
+        else if (res.ok){ buf = new Uint8Array(await res.arrayBuffer()); etag = res.headers.get('etag'); }
+        else if (!(cached && cached.html)) throw new Error('missing');
+      } catch (e) {
+        if (!(cached && cached.html)) throw new Error('missing');
+      }
+
+      var hash = null;
+      if (buf) hash = await sha256(buf);
+
+      if (cached && cached.html && (unchanged || (hash && hash === cached.hash))) {
+        say('Opening\u2026');
+        var v = await sha256(cached.vsalt + pass);
+        if (v === cached.vhash){ show(cached.html); return; }
+        throw new Error('wrong');
+      }
+
       say('Fetching the encrypted file\u2026');
-      var res = await fetch('payload.bin', {cache:'no-store'});
-      if (!res.ok) throw new Error('missing');
-      var buf = new Uint8Array(await res.arrayBuffer());
+      if (!buf) throw new Error('missing');
       var salt = buf.slice(0, 16), iv = buf.slice(16, 28), data = buf.slice(28);
 
       say('Deriving the key\u2026');
@@ -149,20 +214,19 @@
       }
 
       var html = new TextDecoder('utf-8').decode(plain);
-      document.open();
-      document.write(html);
-      document.close();
-      opened = true;
-      addLock();
+      var vsalt = hex(crypto.getRandomValues(new Uint8Array(16)));
+      var vhash = await sha256(vsalt + pass);
+      await cachePut({hash: hash, etag: etag, vsalt: vsalt, vhash: vhash, html: html, at: Date.now()});
+      show(html);
     } catch (e) {
       if (e && e.message === 'wrong') say('Wrong password. Try again.', true);
       else if (e && e.message === 'missing') say('The encrypted file could not be loaded. Check the connection and try again.', true);
       else say('Something went wrong: ' + (e && e.message ? e.message : 'unknown error'), true);
+      pw.select();
     } finally {
       bar.classList.remove('on');
       go.disabled = false;
       busy = false;
-      if (!opened) pw.select();
     }
   }
 
