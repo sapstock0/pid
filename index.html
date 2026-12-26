@@ -63,9 +63,11 @@
     flex:0 0 auto;
   }
   .sheet-row .nm{
-    display:block;font-size:calc(11.5px*var(--rs,1));font-weight:700;letter-spacing:.1px;color:#1b2c40;
+    font-size:calc(11.5px*var(--rs,1));font-weight:700;letter-spacing:.1px;color:#1b2c40;
     line-height:1.24;overflow-wrap:break-word;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   }
+  .rail-list .sheet-row .mt{display:none}
   .sheet-row .mt{
     display:block;margin-top:calc(3px*var(--rs,1));font-size:calc(8.5px*var(--rs,1));color:#5d6f84;
     letter-spacing:.2px;font-variant-numeric:tabular-nums;white-space:normal;line-height:1.2;
@@ -522,8 +524,7 @@ function renderRail(){
       b.className = "sheet-row" + (st.sheet === i ? " active" : "");
       b.title = d.title + " \u00b7 " + d.no;
       var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = d.title;
-      var mt = document.createElement("span"); mt.className = "mt"; mt.textContent = d.no + " \u00b7 " + d.items.length + " tags";
-      b.appendChild(nm); b.appendChild(mt);
+      b.appendChild(nm);
       b.onclick = function(){ openSheet(i); closeRail(); };
       box.appendChild(b);
     });
