@@ -44,7 +44,7 @@
     padding:0 3px 2px;font-size:8.5px;letter-spacing:.9px;text-transform:uppercase;color:#8496a9;
     border-bottom:1px solid #e6ecf2;
   }
-  .rail-list{display:flex;flex-direction:column;gap:4px;overflow-y:auto;overflow-x:hidden;min-height:0;
+  .rail-list{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;min-height:0;
     padding-right:2px;scrollbar-width:thin;scrollbar-color:#8fa0b3 #eef2f7}
   .rail-list::-webkit-scrollbar{width:10px}
   .rail-list::-webkit-scrollbar-track{background:#eef2f7;border-radius:5px}
@@ -57,6 +57,10 @@
     background:linear-gradient(#fdfefe,#e7ecf2);
     box-shadow:0 1px 1px rgba(16,35,58,.10),inset 0 1px 0 #fff;
     padding:calc(7px*var(--rs,1)) 6px calc(7px*var(--rs,1));min-height:calc(38px*var(--rs,1));
+    /* the rail is a flex column: without this the rows are squeezed to fit the
+       sidebar and the drawing-no line is cut off. rows keep their height and
+       the list scrolls instead. */
+    flex:0 0 auto;
   }
   .sheet-row .nm{
     display:block;font-size:calc(11.5px*var(--rs,1));font-weight:700;letter-spacing:.1px;color:#1b2c40;
