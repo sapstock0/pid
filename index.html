@@ -44,22 +44,27 @@
     padding:0 3px 2px;font-size:8.5px;letter-spacing:.9px;text-transform:uppercase;color:#8496a9;
     border-bottom:1px solid #e6ecf2;
   }
-  .rail-list{display:flex;flex-direction:column;gap:2px;overflow:hidden;min-height:0}
+  .rail-list{display:flex;flex-direction:column;gap:3px;overflow-y:auto;overflow-x:hidden;min-height:0;
+    padding-right:2px;scrollbar-width:thin;scrollbar-color:#8fa0b3 #eef2f7}
+  .rail-list::-webkit-scrollbar{width:10px}
+  .rail-list::-webkit-scrollbar-track{background:#eef2f7;border-radius:5px}
+  .rail-list::-webkit-scrollbar-thumb{background:#8fa0b3;border-radius:5px;border:2px solid #eef2f7}
+  .rail-list::-webkit-scrollbar-thumb:hover{background:#6f8299}
 
   .sheet-row{
     display:block;width:100%;text-align:center;cursor:pointer;font-family:inherit;line-height:1;
     border:1px solid #9aa7b5;border-radius:3px;
     background:linear-gradient(#fdfefe,#e7ecf2);
     box-shadow:0 1px 1px rgba(16,35,58,.10),inset 0 1px 0 #fff;
-    padding:calc(2px*var(--rs,1)) 5px calc(2px*var(--rs,1));
+    padding:calc(5px*var(--rs,1)) 6px calc(5px*var(--rs,1));min-height:calc(30px*var(--rs,1));
   }
   .sheet-row .nm{
-    display:block;font-size:calc(9px*var(--rs,1));font-weight:700;letter-spacing:.1px;color:#1b2c40;
-    line-height:1.16;overflow-wrap:break-word;
+    display:block;font-size:calc(10.5px*var(--rs,1));font-weight:700;letter-spacing:.1px;color:#1b2c40;
+    line-height:1.22;overflow-wrap:break-word;
   }
   .sheet-row .mt{
-    display:block;margin-top:calc(1px*var(--rs,1));font-size:calc(6.6px*var(--rs,1));color:#5d6f84;
-    letter-spacing:.2px;font-variant-numeric:tabular-nums;white-space:nowrap;
+    display:block;margin-top:calc(2px*var(--rs,1));font-size:calc(7.5px*var(--rs,1));color:#5d6f84;
+    letter-spacing:.2px;font-variant-numeric:tabular-nums;white-space:normal;line-height:1.2;
   }
   .sheet-row.active{
     background:linear-gradient(#1d4574,#123050);border-color:#0e2740;
@@ -520,12 +525,9 @@ function renderRail(){
 function autofitRail(){
   var list = $("railList");
   if (!list) return;
-  var sc = 1.18, guard = 0;
-  list.style.setProperty("--rs", sc);
-  while (list.scrollHeight > list.clientHeight + 0.5 && sc > 0.60 && guard++ < 60){
-    sc = +(sc - 0.02).toFixed(2);
-    list.style.setProperty("--rs", sc);
-  }
+  /* one readable size for every station: the list scrolls instead of shrinking
+     the rows down to nothing (40 PH-II sheets used to hit the 0.60 floor). */
+  list.style.setProperty("--rs", 1);
 }
 
 /* ---------- home grid ---------- */
@@ -569,6 +571,7 @@ function openSheet(idx, then){
   show("s-view");
   renderRail();
   clearSel();
+  st.userZoom = false;
   $("q").value = st.q;
   var t0 = performance.now();
   if (d.levels){ viewReady(d, t0, "memory", then); return; }
@@ -586,7 +589,13 @@ function openSheet(idx, then){
 function viewReady(d, t0, src, then){
   if (D[st.sheet] !== d) return;
   buildTiles(d);
+  st.userZoom = false;
   resetView();
+  /* the sheet is shown on FIT: fit again once the layout has settled, so a
+     viewport that was still being sized (rail, bottom bar, first paint) can
+     never leave the drawing zoomed in on a corner */
+  requestAnimationFrame(function(){ if (!st.userZoom && D[st.sheet] === d) resetView(); });
+  setTimeout(function(){ if (!st.userZoom && D[st.sheet] === d) resetView(); }, 160);
   if (st.q) { runSearch(); closeResults(); } else { st.results = []; closeResults(); }
   $("q").value = st.q;
   window.__draw = {no:d.no, ms:Math.round(performance.now() - t0), src:src};
@@ -758,6 +767,7 @@ function clampView(){
 }
 
 function zoomAt(factor, px, py){
+  st.userZoom = true;
   var vp = $("vp");
   if (px === undefined){ px = vp.clientWidth / 2; py = vp.clientHeight / 2; }
   var ns = Math.min(maxS(), Math.max(1, view.s * factor));
@@ -1102,8 +1112,18 @@ window.addEventListener("resize", function(){
   if (st.sheet === null) return;
   var keep = st.sel;
   resetView();
+  st.userZoom = false;
   if (keep) selectItem(keep);
 });
+/* the drawing viewport can also change size without a window resize (rail open,
+   tag card, full screen): keep a fitted sheet fitted unless the user zoomed */
+if (window.ResizeObserver){
+  try {
+    new ResizeObserver(function(){
+      if (st.sheet !== null && !st.userZoom) resetView();
+    }).observe($("vp"));
+  } catch(e){}
+}
 
 function refreshNote(){}
 
