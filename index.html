@@ -479,9 +479,18 @@ var $ = function(id){ return document.getElementById(id); };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
 function fmt(n){ return Number(n).toLocaleString("en-US"); }
 
+/* sheets are listed by drawing number, ascending, the same way in both stations
+   (02105049 < 02105055 < ... < 02111631). plain string order on the drawing
+   number: it is exactly the order PH-II already had, and it fixes PH-I. */
+function noCmp(a, b){
+  var x = String(a == null ? "" : a).replace(/\s+/g, ""),
+      y = String(b == null ? "" : b).replace(/\s+/g, "");
+  return x < y ? -1 : (x > y ? 1 : 0);
+}
 function stationIdx(){
   var out = [];
   D.forEach(function(d, i){ if ((d.plant || "PH-I") === st.plant) out.push(i); });
+  out.sort(function(a, b){ return noCmp(D[a].no, D[b].no) || (a - b); });
   return out;
 }
 
@@ -1478,6 +1487,38 @@ function openHere(){
     });
     return best;
   }
+  var lastTap = null;
+  /* long press keeps copying the tag name */
+  function copyTag(tag){
+    if (!tag) return;
+    function fallback(){
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = tag; ta.style.position = "fixed"; ta.style.top = "-1000px"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        document.execCommand("copy"); document.body.removeChild(ta); flash("Copied  " + tag);
+      } catch(e){}
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(tag).then(function(){ flash("Copied  " + tag); }, fallback);
+      } else fallback();
+    } catch(e){ fallback(); }
+  }
+  function flash(msg){
+    var el = document.getElementById("copytip");
+    if (!el){
+      el = document.createElement("div"); el.id = "copytip";
+      el.style.cssText = "position:fixed;left:50%;bottom:96px;transform:translateX(-50%);" +
+        "background:#123050;color:#fff;font:600 12px/1.2 system-ui,-apple-system,sans-serif;" +
+        "padding:9px 15px;border-radius:4px;z-index:9999;pointer-events:none;opacity:0;" +
+        "transition:opacity .15s;box-shadow:0 2px 10px rgba(16,35,58,.35)";
+      document.body.appendChild(el);
+    }
+    el.textContent = msg; el.style.opacity = "1";
+    clearTimeout(el._t); el._t = setTimeout(function(){ el.style.opacity = "0"; }, 1200);
+  }
+
   vp.addEventListener("pointerdown", function(e){
     if (e.target.closest("button, a, input, label, select")) return;
     downId = e.pointerId; downT = Date.now(); downX = e.clientX; downY = e.clientY; held = false;
@@ -1485,7 +1526,7 @@ function openHere(){
     timer = setTimeout(function(){
       if (downId === null) return;
       var it = itemAt(downX, downY);
-      if (it){ held = true; selectItem(it); if (window.__openDataSheet) window.__openDataSheet(it); }
+      if (it){ held = true; selectItem(it); copyTag(it.tag); }
     }, 480);
   }, true);
   vp.addEventListener("pointerup", function(e){
@@ -1494,9 +1535,18 @@ function openHere(){
     downId = null;
     if (held){ held = false; return; }
     var moved = Math.sqrt(Math.pow(e.clientX - downX, 2) + Math.pow(e.clientY - downY, 2));
-    if (moved < 9 && Date.now() - downT < 480){
+    var nowT = Date.now();
+    if (moved < 9 && nowT - downT < 480){
       var it = itemAt(e.clientX, e.clientY);
-      if (it) selectItem(it); else clearSel();
+      if (it){
+        /* two taps on the same tag inside 420ms opens its data sheet; a tag
+           with no page does nothing */
+        var dbl = lastTap && (nowT - lastTap.t) < 420 && lastTap.tag === it.tag &&
+                  Math.abs(e.clientX - lastTap.x) < 14 && Math.abs(e.clientY - lastTap.y) < 14;
+        lastTap = dbl ? null : {t:nowT, tag:it.tag, x:e.clientX, y:e.clientY};
+        selectItem(it);
+        if (dbl && window.__openDataSheet) window.__openDataSheet(it);
+      } else { lastTap = null; clearSel(); }
     }
   }, true);
   vp.addEventListener("pointercancel", function(){ clearTimeout(timer); downId = null; held = false; }, true);
@@ -1722,7 +1772,7 @@ document.addEventListener("keydown", function(e){
     document.getElementById("dvload").classList.add("hidden");
   }
 
-  function pagePath(n){ return "pages/p" + String(n).padStart(3, "0") + ".webp"; }
+  function pagePath(n){ return "pages/p" + String(n).padStart(3, "0") + ".webp?v=2"; }
 
   /* the page file on disk is encrypted exactly like a drawing chunk:
      16-byte salt | 12-byte iv | AES-GCM ciphertext with its tag, and the same
@@ -1746,10 +1796,10 @@ document.addEventListener("keydown", function(e){
   function loadPage(n){
     var my = ++V.req;
     setBusy("Loading page " + n + "\u2026");
-    pageIdb("p" + n).then(function(c){
+    pageIdb("v2:p" + n).then(function(c){
       if (c && c.blob) return {blob:c.blob, cached:true};
       return fetchPage(n).then(function(b){
-        pageIdb("p" + n, {blob:b, at:Date.now()});
+        pageIdb("v2:p" + n, {blob:b, at:Date.now()});
         return {blob:b, cached:false};
       });
     }).then(function(o){
