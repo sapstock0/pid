@@ -308,19 +308,43 @@
   }
 
   /* ---------- tags-here panel ---------- */
+  /* tags drawer: sits on the right of the drawing, the drawing shrinks beside it */
   .sheetpanel{
-    position:fixed;left:0;right:0;bottom:34px;max-height:60vh;background:#fff;border-top:1px solid #dfe4ea;
-    border-radius:10px 10px 0 0;z-index:60;display:flex;flex-direction:column;box-shadow:0 -8px 30px rgba(16,32,48,.18);
+    position:fixed;top:0;right:0;bottom:34px;width:380px;max-width:94vw;background:#fff;
+    border-left:1px solid #dfe4ea;z-index:60;display:flex;flex-direction:column;
+    box-shadow:-6px 0 22px rgba(16,32,48,.12);
   }
   .sheetpanel.hidden{display:none}
-  .sphead{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #eef1f4}
-  .sphead b{font-size:14px}
-  .sphead button{border:none;background:#eef1f4;border-radius:8px;width:28px;height:28px;font-size:15px;cursor:pointer}
-  .spbody{overflow-y:auto;padding:6px 8px 16px}
-  .sprow{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;border:none;background:none;padding:8px;border-radius:8px;cursor:pointer}
-  .sprow .t{font-weight:700;font-size:13px;direction:ltr;unicode-bidi:isolate}
-  .sprow .k{font-size:11px;color:#69747f}
-  .spempty{padding:16px;text-align:center;color:#69747f;font-size:13px}
+  .sphead{display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding:9px 10px 9px 12px;border-bottom:1px solid #eef1f4}
+  .sphead b{font-size:12.5px;letter-spacing:.2px;color:#22374f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sphead button{border:1px solid #d3dbe4;background:#f4f7fa;border-radius:4px;width:26px;height:26px;
+    font-size:13px;line-height:1;cursor:pointer;color:#3d5266;flex:0 0 auto}
+  .sphead button:hover{background:#e8eef5}
+  .spfilter{padding:8px 10px;border-bottom:1px solid #eef1f4}
+  .spfilter input{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cdd6df;border-radius:3px;
+    font-family:inherit;font-size:11.5px;color:#22374f;background:#fff}
+  .sptable{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#8fa0b3 #eef2f7}
+  .sptable::-webkit-scrollbar{width:10px}
+  .sptable::-webkit-scrollbar-track{background:#eef2f7}
+  .sptable::-webkit-scrollbar-thumb{background:#8fa0b3;border-radius:5px;border:2px solid #eef2f7}
+  .spthead{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:1fr 96px;gap:8px;
+    padding:5px 12px;background:#f7f9fb;border-bottom:1px solid #e6ebf0;
+    font-size:9px;letter-spacing:.7px;text-transform:uppercase;color:#7d8fa3}
+  .sptrow{display:grid;grid-template-columns:1fr 96px;gap:8px;align-items:center;
+    padding:5px 12px;border-bottom:1px solid #f2f5f8;cursor:pointer}
+  .sptrow:hover{background:#f2f7fc}
+  .sptrow .t{font-weight:700;font-size:11.5px;color:#1b2c40;direction:ltr;unicode-bidi:isolate;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sptrow .k{font-size:10px;color:#69747f;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .spempty{padding:14px 12px;text-align:center;color:#69747f;font-size:11.5px}
+  body.tags-open .vp{margin-right:380px}
+  @media (max-width:900px){
+    .sheetpanel{left:0;right:0;top:auto;bottom:34px;width:auto;max-width:none;height:52vh;
+      border-left:none;border-top:1px solid #dfe4ea;border-radius:10px 10px 0 0;
+      box-shadow:0 -8px 30px rgba(16,32,48,.18)}
+    body.tags-open .vp{margin-right:0}
+  }
 
 </style>
 </head>
@@ -416,9 +440,10 @@
   </div>
 </div>
 
-<div class="sheetpanel hidden" id="herepanel">
-  <div class="sphead"><b id="heretitle">Tags on screen</b><button id="hereclose" type="button" aria-label="Close">&times;</button></div>
-  <div class="spbody" id="herebody"></div>
+<div class="sheetpanel hidden" id="herepanel" role="dialog" aria-label="Tags in this drawing">
+  <div class="sphead"><b id="heretitle">Tags in this drawing</b><button id="hereclose" type="button" aria-label="Close">&#10005;</button></div>
+  <div class="spfilter"><input id="herefilter" type="text" placeholder="Filter tag or type" autocomplete="off" spellcheck="false"></div>
+  <div class="sptable" id="herebody"></div>
 </div>
 
 <script>
@@ -578,6 +603,7 @@ function renderHome(){
 function openSheet(idx, then){
   var d = D[idx];
   if (!d) return;
+  if (document.body.classList.contains("tags-open")) closeHere();
   if (!then) st.back = null;
   st.sheet = idx;
   $("v-title").textContent = d.title;
@@ -1441,31 +1467,53 @@ function scheduleHere(){
   if (hereRaf) return;
   hereRaf = requestAnimationFrame(function(){ hereRaf = 0; updateHere(); });
 }
+function closeHere(){
+  $("herepanel").classList.add("hidden");
+  document.body.classList.remove("tags-open");
+  if (st.sheet !== null && !st.userZoom) requestAnimationFrame(resetView);
+}
 function openHere(){
   var d = curSheet();
   var list = (d && d.items) ? d.items.slice() : [];
-  var on = {}, nOn = 0;
-  itemsInView().forEach(function(it){ on[it.tag + "|" + it.x] = 1; nOn++; });
   var body = $("herebody");
   body.innerHTML = "";
   $("heretitle").textContent = "Tags in this drawing (" + list.length + ")";
-  if (!list.length){
-    var e = document.createElement("div");
-    e.className = "spempty";
-    e.textContent = "This drawing has no tags in the index.";
-    body.appendChild(e);
+  var head = document.createElement("div");
+  head.className = "spthead";
+  head.innerHTML = "<span>Tag</span><span>Type</span>";
+  body.appendChild(head);
+  var rows = document.createElement("div");
+  body.appendChild(rows);
+  function render(q){
+    var qn = norm(q || "");
+    rows.innerHTML = "";
+    var shown = 0;
+    list.forEach(function(it){
+      var kind = KIND[it.kind] || it.kind || "";
+      if (qn && it._n.indexOf(qn) < 0 && norm(kind).indexOf(qn) < 0 && (it._nd || "").indexOf(qn) < 0) return;
+      shown++;
+      var r = document.createElement("div");
+      r.className = "sptrow";
+      var t = document.createElement("span"); t.className = "t"; t.textContent = it.tag;
+      var k = document.createElement("span"); k.className = "k"; k.textContent = kind;
+      r.appendChild(t); r.appendChild(k);
+      r.onclick = function(){ closeHere(); selectItem(it); zoomToItem(it); };
+      rows.appendChild(r);
+    });
+    if (!shown){
+      var e = document.createElement("div");
+      e.className = "spempty";
+      e.textContent = qn ? "No tag matches \u201c" + q + "\u201d." : "This drawing has no tags in the index.";
+      rows.appendChild(e);
+    }
   }
-  list.forEach(function(it){
-    var b = document.createElement("button");
-    b.className = "sprow";
-    b.innerHTML = '<span class="t"></span><span class="k"></span><span class="on"></span>';
-    b.querySelector(".t").textContent = it.tag;
-    b.querySelector(".k").textContent = KIND[it.kind] || it.kind;
-    if (nOn < list.length && on[it.tag + "|" + it.x]) b.querySelector(".on").textContent = "on screen";
-    b.onclick = function(){ $("herepanel").classList.add("hidden"); selectItem(it); zoomToItem(it); };
-    body.appendChild(b);
-  });
+  var inp = $("herefilter");
+  inp.value = "";
+  inp.oninput = function(){ render(inp.value); };
+  render("");
+  document.body.classList.add("tags-open");
   $("herepanel").classList.remove("hidden");
+  requestAnimationFrame(function(){ if (st.sheet !== null) resetView(); });
 }
 
 /* the old long-press popup (provisional data sheet) and its full screen are gone:
@@ -1559,8 +1607,8 @@ function openHere(){
 
 /* --- wiring --- */
 $("herebtn").onclick = openHere;
-$("hereclose").onclick = function(){ $("herepanel").classList.add("hidden"); };
-$("herepanel").addEventListener("click", function(e){ if (e.target === $("herepanel")) $("herepanel").classList.add("hidden"); });
+$("hereclose").onclick = closeHere;
+$("herepanel").addEventListener("click", function(e){ if (e.target === $("herepanel")) closeHere(); });
 document.addEventListener("keydown", function(e){
   if (e.key !== "Escape") return;
   if (!$("herepanel").classList.contains("hidden")) $("herepanel").classList.add("hidden");
